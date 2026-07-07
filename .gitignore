@@ -1,0 +1,18 @@
+# local, machine-specific config (keep config.example.json as the template)
+config.json
+
+# MATLAB
+*.asv
+*.m~
+
+# Python
+__pycache__/
+*.pyc
+
+# OS cruft
+.DS_Store
+
+# logs
+*.log
+
+.idea
