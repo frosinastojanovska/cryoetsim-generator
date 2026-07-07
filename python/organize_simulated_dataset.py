@@ -1,11 +1,10 @@
-import argparse
-import json
 import os
+import json
 import shutil
-from collections import ChainMap
-
 import mrcfile
+import argparse
 import numpy as np
+from collections import ChainMap
 
 
 def read_tomogram(filename):
@@ -21,7 +20,7 @@ def save_tomogram(file_path, data):
 
 
 def make_tomograms(cfg):
-    parent_path = cfg['paths']['organize']['tomosim_parent']
+    parent_path = cfg['organize']['tomosim_parent']
     dirs = os.listdir(parent_path)
     dirs = sorted(dirs, key=lambda x: int(x.split('_')[1]))
     for dir_name in dirs:
@@ -59,14 +58,14 @@ def make_tomograms(cfg):
 
 
 def make_ground_truths(cfg):
-    gt_path = cfg['paths']['organize']['gt_dir']
-    semantic_path = cfg['paths']['organize']['semantic_dir']
+    gt_path = cfg['organize']['gt_dir']
+    semantic_path = cfg['organize']['semantic_dir']
 
     tomos = os.listdir(semantic_path)
     os.makedirs(gt_path, exist_ok=True)
 
     # JSON object keys are strings, so cast back to int for the mapping.
-    raw_mapping = {int(k): v for k, v in cfg['paths']['organize']['label_mapping'].items()}
+    raw_mapping = {int(k): v for k, v in cfg['organize']['label_mapping'].items()}
     mappings = ChainMap(raw_mapping, {key: 0 for key in range(206) if key not in raw_mapping})
 
     for tomo in tomos:
@@ -78,8 +77,8 @@ def make_ground_truths(cfg):
 
 
 def organize_files(cfg):
-    parent_path = cfg['paths']['organize']['tomosim_parent']
-    output_root = cfg['paths']['organize']['output_root']
+    parent_path = cfg['organize']['tomosim_parent']
+    output_root = cfg['organize']['output_root']
 
     noisy_dir = os.path.join(output_root, 'protein_mixture_noisy')
     clean_dir = os.path.join(output_root, 'protein_mixture_without_noise')
@@ -130,14 +129,27 @@ def organize_files(cfg):
 def main():
     parser = argparse.ArgumentParser(description='Organize simulated protein-mixture tomogram datasets.')
     parser.add_argument('--config', required=True, help='Path to the pipeline JSON config file.')
+    parser.add_argument(
+        '--stage', choices=['prepare', 'labels', 'all'], default='all',
+        help=(
+            "Which part of the organize step to run. 'prepare' reconstructs "
+            "tomograms and copies everything except the ground-truth label "
+            "volumes (the raw, un-remapped semantic maps are included, so "
+            "you can inspect them to build label_mapping). 'labels' only "
+            "builds the ground-truth volumes from paths.organize.label_mapping "
+            "-- run this after you've filled that mapping in. 'all' runs both "
+            "(default; use this if you already know your label_mapping)."
+        ))
     args = parser.parse_args()
 
     with open(args.config) as f:
         cfg = json.load(f)
 
-    make_tomograms(cfg)
-    organize_files(cfg)
-    make_ground_truths(cfg)
+    if args.stage in ('prepare', 'all'):
+        make_tomograms(cfg)
+        organize_files(cfg)
+    if args.stage in ('labels', 'all'):
+        make_ground_truths(cfg)
 
 
 if __name__ == '__main__':

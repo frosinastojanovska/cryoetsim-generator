@@ -118,7 +118,10 @@ maybe "ribosome" in your labeling scheme). Any raw ID *not* listed in the
 mapping defaults to class `0` (background). You'll need to inspect your
 own simulation output once to figure out which raw IDs correspond to
 which particle types, then fill in this mapping accordingly — it's
-specific to your particular set of template files.
+specific to your particular set of template files. Because of this,
+`label_mapping` is left blank (or with placeholder/previous values) until
+*after* you've run the simulate step once — see the two-step workflow
+under [Usage](#usage) below.
 
 ### `simulation` — tomogram batch settings
 
@@ -160,33 +163,82 @@ These control how CTS builds the actual 3D arrangement of molecules
 
 ## Usage
 
+**`label_mapping` can't be filled in ahead of time** — CTS assigns each raw
+particle-type ID in the order it happens to place things, so you can only
+learn which raw ID means what by looking at an actual simulation's
+semantic maps. Because of that, the pipeline is meant to be run in two
+steps, with a pause in between to edit `config.json`:
+
+### Step 1 — simulate
+
+```bash
+./run_pipeline.sh -c config.json --step sim
+```
+
+Runs the MATLAB simulation/CTF step, then reconstructs tomograms and
+copies everything into `output_root` **except** the final ground-truth
+label volumes — including the raw (un-remapped) semantic maps in
+`semantic_dir`. At the end it prints a reminder with a one-liner for
+inspecting a semantic map, e.g.:
+
+```bash
+python3 -c "import mrcfile, numpy as np; print(sorted(np.unique(mrcfile.open('semantic_dir/sample_1.mrc', permissive=True).data.astype(int))))"
+```
+
+Use the unique raw IDs it prints to fill in `paths.organize.label_mapping`
+in `config.json` (raw ID → your fixed class label), then move on to step 2.
+
+Before committing to a full run, set `simulation.tomo_start`/`tomo_end` in
+the config to a small range (e.g. 1–2) so this step (and your label
+inspection) only has to deal with one or two tomograms.
+
+### Step 2 — build ground truth
+
+```bash
+./run_pipeline.sh -c config.json --step labels
+```
+
+Once `label_mapping` is filled in, this builds the final ground-truth
+label volumes in `gt_dir` from the semantic maps produced in step 1.
+Nothing gets re-simulated or re-reconstructed.
+
+### Already know your label_mapping?
+
+If you're reusing a `label_mapping` from a previous run with the same
+template set, you can run both steps back to back with `--step all`
+(the default if `--step` is omitted):
+
 ```bash
 ./run_pipeline.sh -c config.json
 ```
 
-Runs the MATLAB simulation/CTF step, then the Python organization step,
-directly in your current shell — no cluster required. It will
-`module load IMOD` / `module load MATLAB/2019b` automatically if the
-`module` command is available, and just skips that if it isn't.
-
-Before committing to a full run, set `simulation.tomo_start`/`tomo_end` in
-the config to a small range (e.g. 1–2) to sanity-check that a single
-tomogram looks right.
-
 ### If you do have a SLURM cluster
 
+Add `--slurm` (with `-A`/`-p`) to any of the above, e.g.:
+
 ```bash
-./run_pipeline.sh -c config.json --slurm -A myaccount -p mypartition --mem 200G --time 7-00:00:00
+./run_pipeline.sh -c config.json --step sim --slurm -A myaccount -p mypartition --mem 200G --time 7-00:00:00
+./run_pipeline.sh -c config.json --step labels --slurm -A myaccount -p mypartition
 ```
 
 Each step is submitted with `sbatch --wait` instead of running inline.
 This is entirely optional — nothing about SLURM lives in the config file
 or in the MATLAB/Python scripts themselves; it's just how
-`run_pipeline.sh` chooses to launch the two commands.
+`run_pipeline.sh` chooses to launch the commands.
 
 ## Calling the pieces individually
 
 ```bash
 matlab -batch "addpath('matlab'); simulate_dataset('config.json')"
-python3 python/organize_simulated_dataset.py --config config.json
+
+# Step 1: reconstruct tomograms + organize files (no label_mapping needed yet)
+python3 python/organize_simulated_dataset.py --config config.json --stage prepare
+
+# ... inspect semantic_dir, fill in paths.organize.label_mapping ...
+
+# Step 2: build ground-truth label volumes
+python3 python/organize_simulated_dataset.py --config config.json --stage labels
+
+# Or, if label_mapping is already known, do both at once:
+python3 python/organize_simulated_dataset.py --config config.json --stage all
 ```
