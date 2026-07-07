@@ -81,24 +81,86 @@ no CS/EM-simulation background assumed.
 
 ### `paths.templates` — your particle "ingredients"
 
-CTS builds each tomogram by taking real atomic structures (`.cif`/`.pdb`
-files — the same kind of file you'd download from the PDB) and placing
-copies of them into a 3D volume, like scattering objects into a box. Each
-field below is a folder of such files, and each folder plays a different
-"role" in the mixture:
+CTS builds each tomogram by taking real atomic structures and placing
+copies of them into a 3D volume, like scattering objects into a box.
 
-| Field | What goes here |
+**What are `.pdb`/`.cif` files?** They're plain-text files that describe
+the 3D position of every atom in a molecule (a protein, a protein
+complex, a piece of DNA/RNA) — essentially a structural "blueprint,"
+determined experimentally (X-ray crystallography, single-particle
+cryo-EM, NMR) or predicted computationally (e.g. AlphaFold). `.pdb` is
+the older/legacy format, `.cif` (specifically "mmCIF") is the modern
+replacement — CTS accepts either, and there's no practical difference for
+this pipeline. You don't need to convert or preprocess them in any way;
+just drop the raw files you download into the right folder.
+
+**Where to get them:**
+
+- **[RCSB PDB](https://www.rcsb.org)** — the primary public archive of
+  experimentally determined structures. Search for your
+  protein/complex of interest, and download the `.pdb` or `.cif` file
+  directly from its entry page. This is almost certainly where your
+  `target_particles` structures should come from.
+- **[AlphaFold DB](https://alphafold.ebi.ac.uk)** — if no experimental
+  structure exists for your target, you can use an AlphaFold-predicted
+  model instead (downloadable as `.pdb` or `.cif`). Keep in mind
+  predicted structures, especially of large complexes, may be less
+  accurate than an experimental one.
+- **A curated diverse set for background "clutter"** — for
+  `other_proteins`, you generally want many different structures
+  (dozens+) so the simulated crowding looks realistic and diverse rather
+  than repetitive. [TomoTwin](https://github.com/MPI-Dortmund/tomotwin-cryoet)
+  curated ~100+ structures from the PDB specifically for this kind of
+  cryo-ET simulation use case (spanning a wide range of sizes, from
+  ~30 kDa to several MDa) — a convenient starting point if you don't
+  want to hand-pick your own background set. See their paper/repo for
+  the specific list.
+- **DNA/filaments** — search the PDB for nucleic-acid or
+  filament-specific entries (e.g. actin, microtubules, chromatin/DNA
+  structures) for `dna_filaments`.
+
+**How the folders are configured.** `paths.templates` is a **list**, not a
+fixed set of named fields — each entry is `{"name": ..., "dir": ...}`, and
+every `.cif`/`.pdb` file found in that folder is used (you don't list
+individual files, just point `dir` at the right folder):
+
+```json
+"templates": [
+  {"name": "membrane_proteins", "dir": "/path/to/membrane_proteins"},
+  {"name": "target_particles",  "dir": "/path/to/your_targets"},
+  {"name": "other_proteins",    "dir": "/path/to/background_set"},
+  {"name": "dna_filaments",     "dir": "/path/to/filaments"},
+  {"name": "little_particles",  "dir": "/path/to/small_particles"}
+]
+```
+
+`name` is just a human-readable label (it doesn't affect behavior) — what
+matters is the **order and count** of entries, because CTS pairs each
+template layer with a placement-attempt count from `simulation.iters` by
+position: the first `templates` entry uses `iters[0]` placement attempts,
+the second uses `iters[1]`, and so on. **`templates` and `iters` must
+therefore have exactly the same length** — `simulate_dataset.m` checks
+this explicitly and stops with a clear error if they don't match, rather
+than letting CTS fail confusingly deeper in.
+
+This means the number of particle categories is entirely up to you: to
+drop DNA filaments from the mixture entirely, delete that entry from
+`templates` *and* the corresponding entry from `iters`; to add a 6th
+category, add one entry to each. There's no fixed "5 categories" built
+into the code — the 5 below are just a reasonable starting set:
+
+| Typical role | What goes here |
 |---|---|
-| `target_particles_dir` | The specific protein(s)/complex(es) you actually want the model to learn to detect — your structure(s) of interest. |
-| `other_proteins_dir` | Other proteins to fill out the crowded cellular background (distractor/context molecules that aren't the target, e.g. from the TomoTwin PDB set). |
-| `dna_filaments_dir` | DNA/filament-like structures, if you want those present. |
-| `membrane_proteins_dir` | Proteins that get embedded in the membrane/vesicle CTS generates (see `mem_range` below). |
-| `little_particles_dir` | Small particles/molecules (e.g. ribosomal subunits, small complexes) added for additional crowding realism. |
+| `target_particles` | The specific protein(s)/complex(es) you actually want the model to learn to detect — your structure(s) of interest. |
+| `other_proteins` | Other proteins to fill out the crowded cellular background (distractor/context molecules that aren't the target, e.g. from the TomoTwin PDB set). |
+| `dna_filaments` | DNA/filament-like structures, if you want those present. |
+| `membrane_proteins` | Proteins that get embedded in the membrane/vesicle CTS generates (see `mem_range` below). |
+| `little_particles` | Small particles/molecules (e.g. ribosomal subunits, small complexes) added for additional crowding realism. |
 
-Every `.cif` and `.pdb` file in each folder is used — you don't list
-individual files, just point each field at the right folder. Leave a
-folder's contents empty if you don't want that category represented (e.g.
-no DNA in your mixture) — just make sure the folder itself still exists.
+If you want a category present but empty (e.g. no DNA in this particular
+mixture), point its `dir` at an existing-but-empty folder rather than
+removing the entry — or just remove both the `templates` entry and its
+matching `iters` value together, per the rule above.
 
 ### `paths.organize` — where the finished dataset goes
 
@@ -118,10 +180,7 @@ maybe "ribosome" in your labeling scheme). Any raw ID *not* listed in the
 mapping defaults to class `0` (background). You'll need to inspect your
 own simulation output once to figure out which raw IDs correspond to
 which particle types, then fill in this mapping accordingly — it's
-specific to your particular set of template files. Because of this,
-`label_mapping` is left blank (or with placeholder/previous values) until
-*after* you've run the simulate step once — see the two-step workflow
-under [Usage](#usage) below.
+specific to your particular set of template files.
 
 ### `simulation` — tomogram batch settings
 
@@ -159,86 +218,102 @@ These control how CTS builds the actual 3D arrangement of molecules
 | `z_size_range` | `[min, max]` thickness of the tomogram along the beam direction (Z axis), in pixels, randomly chosen per tomogram — this simulates the natural variation in ice/sample thickness you'd see across a real dataset. |
 | `density` | How crowded the volume is with particles, on CTS's own crowding scale (higher = more densely packed). `0.8` was found to work well and mimic realistic cellular crowding — see the CTS paper if you want to explore other values. |
 | `mem_range` | `[min, max]` number of membrane/vesicle structures to generate per tomogram (randomly chosen), each of which can have `membrane_proteins` embedded in it. |
-| `iters` | Controls how CTS builds up the model in "layers" — each attempt to place a structure into the volume is one "iteration," and CTS works through the volume one layer of placements at a time (placing a batch of structures, then trying again with what's left over, and so on). This field is a **list**, with **one number per layer**, e.g. `[3000, 10000, 10000, 10000, 10000]` means 5 layers, where the first layer gets 3000 placement attempts and each of the other 4 layers gets 10000. **The number of layers is simply the length of this list** — add or remove entries to change the number of layers, and change individual numbers to give a specific layer more or fewer chances to pack particles in tightly. More layers/attempts generally means denser, more thoroughly packed models, at the cost of longer runtime. |
+| `iters` | Controls how CTS builds up the model in "layers" — each attempt to place a structure into the volume is one "iteration," and CTS works through the volume one layer of placements at a time (placing a batch of structures, then trying again with what's left over, and so on). This field is a **list**, with **one number per layer**, e.g. `[3000, 10000, 10000, 10000, 10000]` means 5 layers, where the first layer gets 3000 placement attempts and each of the other 4 layers gets 10000. **The number of layers is the length of this list, and it must exactly match the number of entries in `paths.templates`** (see above) — layer *k* uses `iters[k]` placement attempts on `templates[k]`'s particle set. Change individual numbers to give a specific layer more or fewer chances to pack particles in tightly; more attempts generally means denser, more thoroughly packed models, at the cost of longer runtime. |
 
 ## Usage
 
-**`label_mapping` can't be filled in ahead of time** — CTS assigns each raw
-particle-type ID in the order it happens to place things, so you can only
-learn which raw ID means what by looking at an actual simulation's
-semantic maps. Because of that, the pipeline is meant to be run in two
-steps, with a pause in between to edit `config.json`:
-
-### Step 1 — simulate
+`run_pipeline.sh` takes the step as its **first argument** (`simulate`,
+`organize`, or `all`), followed by `-c config.json`:
 
 ```bash
-./run_pipeline.sh -c config.json --step sim
+./run_pipeline.sh simulate -c config.json
+./run_pipeline.sh organize -c config.json
+./run_pipeline.sh all -c config.json
 ```
 
-Runs the MATLAB simulation/CTF step, then reconstructs tomograms and
-copies everything into `output_root` **except** the final ground-truth
-label volumes — including the raw (un-remapped) semantic maps in
-`semantic_dir`. At the end it prints a reminder with a one-liner for
-inspecting a semantic map, e.g.:
+There's no `--step` flag — it's a plain positional argument, and only
+those three values are valid.
 
-```bash
-python3 -c "import mrcfile, numpy as np; print(sorted(np.unique(mrcfile.open('semantic_dir/sample_1.mrc', permissive=True).data.astype(int))))"
-```
+By default each step runs directly in your current shell — no cluster
+required. It will `module load IMOD` / `module load MATLAB/2019b`
+automatically if a module system is available (trying the common init
+script locations first if `module` isn't already on your path — see the
+comments in `load_modules()` in the script if you need to add another
+location for your specific cluster), and just assumes IMOD/MATLAB are
+already on `$PATH` if no module system is found at all.
 
-Use the unique raw IDs it prints to fill in `paths.organize.label_mapping`
-in `config.json` (raw ID → your fixed class label), then move on to step 2.
+**Why `simulate` and `organize` are separate steps:** `paths.organize.label_mapping`
+in the config can't be filled in until you've actually run a simulation —
+it depends on raw particle-class IDs that CTS only assigns once it's
+generated output. So the intended first-time workflow is:
 
-Before committing to a full run, set `simulation.tomo_start`/`tomo_end` in
-the config to a small range (e.g. 1–2) so this step (and your label
-inspection) only has to deal with one or two tomograms.
-
-### Step 2 — build ground truth
-
-```bash
-./run_pipeline.sh -c config.json --step labels
-```
-
-Once `label_mapping` is filled in, this builds the final ground-truth
-label volumes in `gt_dir` from the semantic maps produced in step 1.
-Nothing gets re-simulated or re-reconstructed.
-
-### Already know your label_mapping?
-
-If you're reusing a `label_mapping` from a previous run with the same
-template set, you can run both steps back to back with `--step all`
-(the default if `--step` is omitted):
-
-```bash
-./run_pipeline.sh -c config.json
-```
+1. Set `simulation.tomo_start`/`tomo_end` to a small range (e.g. 1–2) to
+   sanity-check things first.
+   ```bash
+   ./run_pipeline.sh simulate -c config.json
+   ```
+2. Inspect the `Atlas*.txt` file CTS produced (lists `background` then
+   each particle-type name, in the same order as the raw class IDs) and
+   fill in `label_mapping` in `config.json` accordingly.
+3. ```bash
+   ./run_pipeline.sh organize -c config.json
+   ```
+4. Once you're happy with the result, set `tomo_start`/`tomo_end` to your
+   real range and re-run — from here on `label_mapping` is already known,
+   so `all` works fine for subsequent runs:
+   ```bash
+   ./run_pipeline.sh all -c config.json
+   ```
 
 ### If you do have a SLURM cluster
 
-Add `--slurm` (with `-A`/`-p`) to any of the above, e.g.:
-
 ```bash
-./run_pipeline.sh -c config.json --step sim --slurm -A myaccount -p mypartition --mem 200G --time 7-00:00:00
-./run_pipeline.sh -c config.json --step labels --slurm -A myaccount -p mypartition
+./run_pipeline.sh all -c config.json --slurm -A myaccount -p mypartition --mem 200G --time 7-00:00:00
 ```
 
-Each step is submitted with `sbatch --wait` instead of running inline.
+Each step is submitted with `sbatch` and the script **exits immediately**
+once submission is done — it does not sit there blocking your terminal
+while the job actually runs. For `all`, the `organize` job is chained
+after `simulate` using SLURM's own `--dependency=afterok`, so it starts
+automatically once `simulate` finishes successfully, without this script
+needing to stay running to coordinate that. Check on progress the normal
+way:
+
+```bash
+squeue -u $USER
+```
+
+Jobs are named `<name>_simulate` / `<name>_organize` so you can tell
+them apart in `squeue` — by default `<name>` comes from your config
+file's basename (`config.json` → `config_simulate`/`config_organize`),
+or set your own with `-J`:
+
+```bash
+./run_pipeline.sh all -c config.json --slurm -A myaccount -p mypartition -J my_run
+```
+
+**Logs** go to `<results_dir>/logs/` (created automatically), as separate
+stdout/stderr files per job: `<name>_simulate_<jobid>.out`/`.err` and
+`<name>_organize_<jobid>.out`/`.err`. The script prints the exact paths
+when it submits each job, and again in its final summary. Check the
+`.err` file first if something went wrong — an empty `.err` with output
+in `.out` usually means it's just running normally.
+
 This is entirely optional — nothing about SLURM lives in the config file
 or in the MATLAB/Python scripts themselves; it's just how
-`run_pipeline.sh` chooses to launch the commands.
+`run_pipeline.sh` chooses to launch the two commands. `--slurm` works the
+same way with `simulate`/`organize`/`all` — e.g. `./run_pipeline.sh simulate -c config.json --slurm -A ... -p ...`.
 
 ## Calling the pieces individually
 
 ```bash
-matlab -batch "addpath('matlab'); simulate_dataset('config.json')"
-
-# Step 1: reconstruct tomograms + organize files (no label_mapping needed yet)
-python3 python/organize_simulated_dataset.py --config config.json --stage prepare
-
-# ... inspect semantic_dir, fill in paths.organize.label_mapping ...
-
-# Step 2: build ground-truth label volumes
-python3 python/organize_simulated_dataset.py --config config.json --stage labels
-
-# Or, if label_mapping is already known, do both at once:
-python3 python/organize_simulated_dataset.py --config config.json --stage all
+CONFIG="$(realpath config.json)"   # use an absolute path, since we cd below
+(cd matlab && matlab -batch "simulate_dataset('$CONFIG')")
+python3 python/organize_simulated_dataset.py --config config.json
 ```
+
+(`simulate_dataset.m` is called from inside `matlab/`, matching how the
+original scripts always ran with `cd` into the scripts folder before
+calling MATLAB — this avoids any difference in MATLAB's toolbox path
+resolution that `addpath` from a different working directory could
+introduce.)

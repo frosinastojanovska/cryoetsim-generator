@@ -1,15 +1,29 @@
 {
   "paths": {
-    "cts_software": "/g/stojanov/software/cryotomosim_CTS-main",
-    "emtoolbox": "/g/stojanov/software/emtoolbox-master/EMIODist2",
-    "results_dir": "/scratch/stojanov/simulated_datasets/protein_mixture_simulation_results",
-    "templates": {
-      "target_particles_dir": "/scratch/stojanov/simulated_datasets/templates/protein_mixture_candidates",
-      "other_proteins_dir": "/scratch/stojanov/simulated_datasets/templates/pdb_archive/tomotwin_pdbs/all",
-      "dna_filaments_dir": "/scratch/stojanov/simulated_datasets/templates/dna_filaments",
-      "membrane_proteins_dir": "/scratch/stojanov/simulated_datasets/templates/protein_mixture_candidates/membrane_proteins",
-      "little_particles_dir": "/scratch/stojanov/simulated_datasets/templates/pdb_archive/cytosim/little_things"
-    }
+    "cts_software": "/g/stojanovska/software/cryotomosim_CTS-main",
+    "emtoolbox": "/g/stojanovska/software/emtoolbox-master/EMIODist2",
+    "results_dir": "/scratch/stojanovska/simulated_datasets/protein_mixture_simulation_results",
+    "templates": [
+      {
+        "name": "membrane_proteins",
+        "dir": "/scratch/stojanovska/simulated_datasets/templates/protein_mixture_candidates/membrane_proteins"
+      },
+      {
+        "name": "target_particles",
+        "dir": "/scratch/stojanovska/simulated_datasets/templates/protein_mixture_candidates"
+      },
+      {
+        "name": "other_proteins",
+        "dir": "/scratch/stojanovska/simulated_datasets/templates/pdb_archive/tomotwin_pdbs/all"
+      },
+      {
+        "name": "dna_filaments",
+        "dir": "/scratch/stojanovska/simulated_datasets/templates/dna_filaments"
+      },
+      {
+        "name": "little_particles",
+        "dir": "/scratch/stojanovska/simulated_datasets/templates/pdb_archive/cytosim/little_things"
+      }]
   },
   "simulation": {
     "seed": 1,
@@ -53,10 +67,10 @@
     "raddamage": 1
   },
   "organize": {
-    "tomosim_parent": "/g/stojanov/simulated_datasets/protein_mixture_simulation_results/tomosim",
-    "semantic_dir": "/g/stojanov/simulated_datasets/simulated_data/tomograms/protein_mixture_semantic",
-    "gt_dir": "/g/stojanov/simulated_datasets/simulated_data/tomograms/protein_mixture_gt",
-    "output_root": "/g/stojanov/simulated_datasets/simulated_data/tomograms",
+    "tomosim_parent": "/g/stojanovska/simulated_datasets/protein_mixture_simulation_results/tomosim",
+    "semantic_dir": "/g/stojanovska/simulated_datasets/simulated_data/tomograms/protein_mixture_semantic",
+    "gt_dir": "/g/stojanovska/simulated_datasets/simulated_data/tomograms/protein_mixture_gt",
+    "output_root": "/g/stojanovska/simulated_datasets/simulated_data/tomograms",
     "label_mapping": {
       "0": 0,
       "1": 0,

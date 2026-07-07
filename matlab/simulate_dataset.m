@@ -25,11 +25,23 @@ z_range       = row(cfg.simulation.z_size_range);
 defocus_range = row(cfg.simulation.defocus_range);
 tilt = row(cfg.simulation.tilt);
 
-target_particles   = list_particle_files(cfg.paths.templates.target_particles_dir);
-other_proteins      = list_particle_files(cfg.paths.templates.other_proteins_dir);
-dna_filaments        = list_particle_files(cfg.paths.templates.dna_filaments_dir);
-membrane_proteins    = list_particle_files(cfg.paths.templates.membrane_proteins_dir);
-little_particles     = list_particle_files(cfg.paths.templates.little_particles_dir);
+% Each entry in cfg.paths.templates is one layer's particle set --
+% {"name": ..., "dir": ...}. There must be exactly as many template
+% entries as there are values in iters, since CTS pairs them up
+% one-to-one (layer k uses particles{k} with iters(k) placement attempts).
+% Fail loudly here rather than letting CTS fail confusingly deeper in.
+n_template_layers = numel(cfg.paths.templates);
+if n_template_layers ~= layers
+    error(['config.paths.templates has %d entries but config.simulation.iters ' ...
+           'has %d entries -- these must match exactly (one template layer per ' ...
+           'iters value). Add/remove entries from one or the other.'], ...
+           n_template_layers, layers);
+end
+
+particles = cell(1, n_template_layers);
+for k = 1:n_template_layers
+    particles{k} = list_particle_files(cfg.paths.templates(k).dir);
+end
 
 for i = cfg.simulation.tomo_start:cfg.simulation.tomo_end
 
@@ -37,7 +49,7 @@ for i = cfg.simulation.tomo_start:cfg.simulation.tomo_end
     mem = randi(mem_range);
     parammodel = param_model(pix_size, 'layers', layers, ...
         'density', density, 'iters', iters, 'mem', mem, ...
-        'particles', {membrane_proteins target_particles other_proteins dna_filaments little_particles});
+        'particles', particles);
 
     z_size = randi(z_range);
     [~, output_file_path] = cts_model(zeros(xy_size(1), xy_size(2), z_size), parammodel, ...
@@ -54,12 +66,26 @@ for i = cfg.simulation.tomo_start:cfg.simulation.tomo_end
         'atlasindividual', 0, 'dynamotable', 0);
 
     % ---- step 2: apply CTF convolution and electron-dose noise ----
-    % We already know output_file_path and defocus from step 1 above,
-    % so there is no need to rescan directories or regex-parse the
-    % defocus back out of a folder name.
-    sim_subdir = dir(fullfile(output_file_path, 'sim_*'));
-    sim_subdir = sim_subdir(1).name;
-    sim_dir = fullfile(output_file_path, sim_subdir);
+    % output_file_path is a .mat file path (e.g.
+    % .../model_67_.../something_tomo67_size_144.mat), not a folder --
+    % its parent directory is the actual model_* folder cts_simulate
+    % writes its sim_* subfolder into. Using fileparts here is
+    % deterministic (no guessing at "most recently created" folders,
+    % which breaks if more than one simulate job runs concurrently
+    % against the same results_dir).
+    [model_folder, ~, ~] = fileparts(output_file_path);
+    sim_subdir_info = dir(fullfile(model_folder, 'sim_*'));
+    if isempty(sim_subdir_info)
+        contents = dir(model_folder);
+        contents = contents(~ismember({contents.name}, {'.', '..'}));
+        error('simulate_dataset:no_sim_subdir', ...
+            ['No sim_* subfolder found in %s for tomogram %d. cts_simulate ' ...
+             'may have failed for this tomogram -- check for earlier ' ...
+             'warnings/errors in the MATLAB output above this one. ' ...
+             'Contents of that folder: %s'], ...
+            model_folder, i, strjoin({contents.name}, ', '));
+    end
+    sim_dir = fullfile(model_folder, sim_subdir_info(1).name);
 
     tilts_file_info = dir(fullfile(sim_dir, '1_tilt_*'));
     file_name = tilts_file_info(1).name;
@@ -91,4 +117,3 @@ function v = row(v)
 % regardless of how jsondecode happened to orient it.
 v = reshape(v, 1, []);
 end
-

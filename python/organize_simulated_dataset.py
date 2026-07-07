@@ -84,8 +84,7 @@ def organize_files(cfg):
     clean_dir = os.path.join(output_root, 'protein_mixture_without_noise')
     semantic_dir = os.path.join(output_root, 'protein_mixture_semantic')
     instance_dir = os.path.join(output_root, 'protein_mixture_instance')
-    density_dir = os.path.join(output_root, 'protein_mixture_densities')
-    for d in (noisy_dir, clean_dir, semantic_dir, instance_dir, density_dir):
+    for d in (noisy_dir, clean_dir, semantic_dir, instance_dir):
         os.makedirs(d, exist_ok=True)
 
     dirs = os.listdir(parent_path)
@@ -96,10 +95,6 @@ def organize_files(cfg):
         dir_path = os.path.join(parent_path, dir_name)
         if not os.path.isdir(dir_path):
             continue
-        files_inside = os.listdir(dir_path)
-
-        path = os.path.join(dir_path, [x for x in files_inside if x.startswith('densities')][0])
-        shutil.copy(path, os.path.join(density_dir, f'sample_{i}.mrc'))
 
         sub_dir = [d for d in os.listdir(dir_path) if 'sim_dose' in d][0]
         defocus = int(sub_dir.split('defocus_')[1])
@@ -131,15 +126,13 @@ def main():
     parser.add_argument('--config', required=True, help='Path to the pipeline JSON config file.')
     parser.add_argument(
         '--stage', choices=['prepare', 'labels', 'all'], default='all',
-        help=(
-            "Which part of the organize step to run. 'prepare' reconstructs "
-            "tomograms and copies everything except the ground-truth label "
-            "volumes (the raw, un-remapped semantic maps are included, so "
-            "you can inspect them to build label_mapping). 'labels' only "
-            "builds the ground-truth volumes from paths.organize.label_mapping "
-            "-- run this after you've filled that mapping in. 'all' runs both "
-            "(default; use this if you already know your label_mapping)."
-        ))
+        help=("Which part of the organize step to run. 'prepare' reconstructs "
+              "tomograms and copies everything except the ground-truth label "
+              "volumes (the raw, un-remapped semantic maps are included, so "
+              "you can inspect them to build label_mapping). 'labels' only "
+              "builds the ground-truth volumes from paths.organize.label_mapping "
+              "-- run this after you've filled that mapping in. 'all' runs both "
+              "(default; use this if you already know your label_mapping)."))
     args = parser.parse_args()
 
     with open(args.config) as f:
