@@ -11,15 +11,16 @@
 #                own label_mapping in config.json (Python/IMOD)
 #
 # You need to run `simulate` at least once BEFORE you can fill in
-# `paths.organize.label_mapping` in config.json -- that mapping depends on
+# `organize.label_mapping` in config.json -- that mapping depends on
 # raw IDs that only exist once CTS has actually generated output (see the
 # README's "How do I fill in label_mapping?" section). So the intended
 # first-time workflow is:
 #
 #   1. ./run_pipeline.sh simulate -c config.json   (with tomo_start/tomo_end set small, e.g. 1-2)
-#   2. inspect the Atlas*.txt file it produced, fill in label_mapping in config.json
-#   3. ./run_pipeline.sh organize -c config.json
-#   4. once you're happy, set tomo_start/tomo_end to your real range and re-run
+#   2. ./run_pipeline.sh organize -c config.json --stage prepare   (reconstructs tomograms without needing label_mapping yet)
+#   3. inspect the Atlas*.txt file / raw semantic maps, fill in label_mapping in config.json
+#   4. ./run_pipeline.sh organize -c config.json --stage labels   (builds the ground-truth volumes now that label_mapping is known)
+#   5. once you're happy, set tomo_start/tomo_end to your real range and re-run
 #      `simulate` (or just use `all` from here on, since label_mapping is now known)
 #
 # By default each step runs directly in your current shell session (works
@@ -32,6 +33,8 @@
 #
 # Usage:
 #   ./run_pipeline.sh simulate -c config.json
+#   ./run_pipeline.sh organize -c config.json --stage prepare
+#   ./run_pipeline.sh organize -c config.json --stage labels
 #   ./run_pipeline.sh organize -c config.json
 #   ./run_pipeline.sh all -c config.json
 #   ./run_pipeline.sh all -c config.json --slurm -A myaccount -p mypartition --mem 200G --time 7-00:00:00
@@ -68,6 +71,12 @@ Usage: $0 <simulate|organize|all> -c <config.json> [--slurm [-A account] [-p par
                 <NAME>_simulate / <NAME>_organize so they're easy to spot
                 in squeue. Defaults to the config file's basename (e.g.
                 config.json -> config_simulate / config_organize).
+  --stage STAGE Only used with the `organize` step: prepare, labels, or
+                all (default all). 'prepare' reconstructs tomograms and
+                copies everything except ground-truth label volumes --
+                use this before you've filled in organize.label_mapping.
+                'labels' only builds ground-truth volumes from
+                organize.label_mapping -- run this after filling it in.
 EOF
     exit 1
 }
@@ -87,6 +96,7 @@ SLURM_MEM="64G"
 SLURM_TIME="1-00:00:00"
 SLURM_NTASKS=8
 JOB_NAME=""
+ORGANIZE_STAGE="all"
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -98,10 +108,16 @@ while [ $# -gt 0 ]; do
         --time) SLURM_TIME="$2"; shift 2 ;;
         --ntasks) SLURM_NTASKS="$2"; shift 2 ;;
         -J) JOB_NAME="$2"; shift 2 ;;
+        --stage) ORGANIZE_STAGE="$2"; shift 2 ;;
         -h|--help) usage ;;
         *) echo "Unknown argument: $1"; usage ;;
     esac
 done
+
+case "$ORGANIZE_STAGE" in
+    prepare|labels|all) ;;
+    *) echo "Unknown --stage: $ORGANIZE_STAGE (must be prepare, labels, or all)"; usage ;;
+esac
 
 if [ -z "$CONFIG" ]; then usage; fi
 if [ ! -f "$CONFIG" ]; then
@@ -169,8 +185,8 @@ simulate_local() {
 
 organize_local() {
     load_modules
-    echo "==> Organizing simulated datasets (Python)"
-    python3 "$PYTHON_DIR/organize_simulated_dataset.py" --config "$CONFIG"
+    echo "==> Organizing simulated datasets (Python, stage=$ORGANIZE_STAGE)"
+    python3 "$PYTHON_DIR/organize_simulated_dataset.py" --config "$CONFIG" --stage "$ORGANIZE_STAGE"
 }
 
 simulate_slurm() {
@@ -196,7 +212,7 @@ organize_slurm() {
     if [ -n "$dep" ]; then
         dep_args=(--dependency=afterok:"$dep")
     fi
-    echo "==> Submitting dataset organization (Python) via sbatch" >&2
+    echo "==> Submitting dataset organization (Python, stage=$ORGANIZE_STAGE) via sbatch" >&2
     local jobid
     jobid=$(sbatch --parsable --job-name "${JOB_NAME}_organize" \
         --output "$LOG_DIR/${JOB_NAME}_organize_%j.out" \
@@ -204,7 +220,7 @@ organize_slurm() {
         "${dep_args[@]}" \
         -A "$SLURM_ACCOUNT" -p "$SLURM_PARTITION" \
         --nodes 1 --ntasks 4 --mem "$SLURM_MEM" --time "$SLURM_TIME" \
-        --wrap "module load IMOD; python3 '$PYTHON_DIR/organize_simulated_dataset.py' --config '$CONFIG'")
+        --wrap "module load IMOD; python3 '$PYTHON_DIR/organize_simulated_dataset.py' --config '$CONFIG' --stage '$ORGANIZE_STAGE'")
     echo "Submitted organize job: $jobid (${JOB_NAME}_organize)" >&2
     echo "  logs: $LOG_DIR/${JOB_NAME}_organize_${jobid}.out / .err" >&2
     echo "  check progress with: squeue -u \$USER" >&2

@@ -4,7 +4,6 @@ import shutil
 import mrcfile
 import argparse
 import numpy as np
-from collections import ChainMap
 
 
 def read_tomogram(filename):
@@ -57,41 +56,67 @@ def make_tomograms(cfg):
         os.remove(temp_path)
 
 
+def get_output_dirs(cfg):
+    """Single source of truth for every output subfolder, all derived from
+    organize.output_root + organize.dataset_name. Used by both
+    organize_files() and make_ground_truths() so they can never drift out
+    of sync with each other (previously semantic_dir/gt_dir were separate
+    config fields that had to be kept manually consistent with what
+    organize_files() actually created -- if they ever didn't match,
+    make_ground_truths() would silently look in the wrong place)."""
+    output_root = cfg['organize']['output_root']
+    dataset_name = cfg['organize'].get('dataset_name', 'protein_mixture')
+    return {
+        'noisy': os.path.join(output_root, f'{dataset_name}_noisy'),
+        'clean': os.path.join(output_root, f'{dataset_name}_without_noise'),
+        'semantic': os.path.join(output_root, f'{dataset_name}_semantic'),
+        'instance': os.path.join(output_root, f'{dataset_name}_instance'),
+        'gt': os.path.join(output_root, f'{dataset_name}_gt'),
+    }
+
+
 def make_ground_truths(cfg):
-    gt_path = cfg['organize']['gt_dir']
-    semantic_path = cfg['organize']['semantic_dir']
+    dirs = get_output_dirs(cfg)
+    gt_path = dirs['gt']
+    semantic_path = dirs['semantic']
 
     tomos = os.listdir(semantic_path)
     os.makedirs(gt_path, exist_ok=True)
 
     # JSON object keys are strings, so cast back to int for the mapping.
+    # Any raw ID not explicitly listed in label_mapping falls back to
+    # class 0 (background) via the dict.get default below -- no hardcoded
+    # upper bound on how many distinct raw IDs can appear, unlike the
+    # previous range(206)-based ChainMap fallback, which silently returned
+    # None (crashing numpy) for any raw ID >= 206.
     raw_mapping = {int(k): v for k, v in cfg['organize']['label_mapping'].items()}
-    mappings = ChainMap(raw_mapping, {key: 0 for key in range(206) if key not in raw_mapping})
+
+    def remap(raw_id):
+        return raw_mapping.get(raw_id, 0)
 
     for tomo in tomos:
         tomo = os.path.basename(tomo)
         print(tomo)
         sem = read_tomogram(os.path.join(semantic_path, tomo)).astype(int)
-        gt = np.vectorize(mappings.get)(sem)
+        gt = np.vectorize(remap)(sem)
         save_tomogram(os.path.join(gt_path, tomo), gt.astype(np.int16))
 
 
 def organize_files(cfg):
     parent_path = cfg['organize']['tomosim_parent']
-    output_root = cfg['organize']['output_root']
-
-    noisy_dir = os.path.join(output_root, 'protein_mixture_noisy')
-    clean_dir = os.path.join(output_root, 'protein_mixture_without_noise')
-    semantic_dir = os.path.join(output_root, 'protein_mixture_semantic')
-    instance_dir = os.path.join(output_root, 'protein_mixture_instance')
+    output_dirs = get_output_dirs(cfg)
+    noisy_dir = output_dirs['noisy']
+    clean_dir = output_dirs['clean']
+    semantic_dir = output_dirs['semantic']
+    instance_dir = output_dirs['instance']
     for d in (noisy_dir, clean_dir, semantic_dir, instance_dir):
         os.makedirs(d, exist_ok=True)
 
-    dirs = os.listdir(parent_path)
-    dirs = sorted(dirs, key=lambda x: int(x.split('_')[1]))
+    tomo_dirs = os.listdir(parent_path)
+    tomo_dirs = sorted(tomo_dirs, key=lambda x: int(x.split('_')[1]))
 
     i = 1
-    for dir_name in dirs:
+    for dir_name in tomo_dirs:
         dir_path = os.path.join(parent_path, dir_name)
         if not os.path.isdir(dir_path):
             continue
@@ -130,7 +155,7 @@ def main():
               "tomograms and copies everything except the ground-truth label "
               "volumes (the raw, un-remapped semantic maps are included, so "
               "you can inspect them to build label_mapping). 'labels' only "
-              "builds the ground-truth volumes from paths.organize.label_mapping "
+              "builds the ground-truth volumes from organize.label_mapping "
               "-- run this after you've filled that mapping in. 'all' runs both "
               "(default; use this if you already know your label_mapping)."))
     args = parser.parse_args()

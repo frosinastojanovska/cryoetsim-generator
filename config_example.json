@@ -1,102 +1,49 @@
 {
   "paths": {
-    "cts_software": "/g/stojanovska/software/cryotomosim_CTS-main",
-    "emtoolbox": "/g/stojanovska/software/emtoolbox-master/EMIODist2",
-    "results_dir": "/scratch/stojanovska/simulated_datasets/protein_mixture_simulation_results",
+    "cts_software": "/g/stojanov/software/cryotomosim_CTS-main",
+    "emtoolbox": "/g/stojanov/software/emtoolbox-master/EMIODist2",
+    "results_dir": "/scratch/stojanov/simulated_datasets/protein_mixture_simulation_results",
+
     "templates": [
-      {
-        "name": "membrane_proteins",
-        "dir": "/scratch/stojanovska/simulated_datasets/templates/protein_mixture_candidates/membrane_proteins"
-      },
-      {
-        "name": "target_particles",
-        "dir": "/scratch/stojanovska/simulated_datasets/templates/protein_mixture_candidates"
-      },
-      {
-        "name": "other_proteins",
-        "dir": "/scratch/stojanovska/simulated_datasets/templates/pdb_archive/tomotwin_pdbs/all"
-      },
-      {
-        "name": "dna_filaments",
-        "dir": "/scratch/stojanovska/simulated_datasets/templates/dna_filaments"
-      },
-      {
-        "name": "little_particles",
-        "dir": "/scratch/stojanovska/simulated_datasets/templates/pdb_archive/cytosim/little_things"
-      }]
+      {"name": "membrane_proteins", "dir": "/scratch/stojanov/simulated_datasets/templates/protein_mixture_candidates/membrane_proteins"},
+      {"name": "target_particles",  "dir": "/scratch/stojanov/simulated_datasets/templates/protein_mixture_candidates"},
+      {"name": "other_proteins",    "dir": "/scratch/stojanov/simulated_datasets/templates/pdb_archive/tomotwin_pdbs/all"},
+      {"name": "dna_filaments",     "dir": "/scratch/stojanov/simulated_datasets/templates/dna_filaments"},
+      {"name": "little_particles",  "dir": "/scratch/stojanov/simulated_datasets/templates/pdb_archive/cytosim/little_things"}
+    ]
   },
+
+  "organize": {
+    "dataset_name": "protein_mixture",
+    "tomosim_parent": "/scratch/stojanov/simulated_datasets/protein_mixture_simulation_results/tomosim",
+    "output_root": "/g/stojanov/simulated_datasets/simulated_data/tomograms",
+    "label_mapping": {
+      "0": 0, "1": 0, "85": 7, "123": 17, "144": 9, "145": 6, "174": 3, "175": 1,
+      "176": 14, "189": 9, "190": 8, "191": 12, "192": 11, "193": 13, "194": 5,
+      "195": 3, "196": 2, "197": 1, "198": 2, "199": 15, "200": 11, "201": 4,
+      "202": 4, "203": 10, "204": 16
+    }
+  },
+
   "simulation": {
     "seed": 1,
     "tomo_start": 1,
     "tomo_end": 100,
+
     "pix_size": 6.8,
     "density": 0.8,
-    "iters": [
-      3000,
-      10000,
-      10000,
-      10000,
-      10000
-    ],
-    "mem_range": [
-      4,
-      8
-    ],
-    "xy_size": [
-      600,
-      600
-    ],
-    "z_size_range": [
-      90,
-      150
-    ],
-    "defocus_range": [
-      -5,
-      -2
-    ],
+    "iters": [3000, 10000, 10000, 10000, 10000],
+    "mem_range": [4, 8],
+    "xy_size": [600, 600],
+    "z_size_range": [90, 150],
+
+    "defocus_range": [-5, -2],
     "voltage": 300,
     "aberration": 2.7,
     "sigma": 0.9,
-    "tilt": [
-      -60,
-      3,
-      60
-    ],
+    "tilt": [-60, 3, 60],
     "dose": 120,
     "tiltscheme": "symmetric",
     "raddamage": 1
-  },
-  "organize": {
-    "tomosim_parent": "/g/stojanovska/simulated_datasets/protein_mixture_simulation_results/tomosim",
-    "semantic_dir": "/g/stojanovska/simulated_datasets/simulated_data/tomograms/protein_mixture_semantic",
-    "gt_dir": "/g/stojanovska/simulated_datasets/simulated_data/tomograms/protein_mixture_gt",
-    "output_root": "/g/stojanovska/simulated_datasets/simulated_data/tomograms",
-    "label_mapping": {
-      "0": 0,
-      "1": 0,
-      "85": 7,
-      "123": 17,
-      "144": 9,
-      "145": 6,
-      "174": 3,
-      "175": 1,
-      "176": 14,
-      "189": 9,
-      "190": 8,
-      "191": 12,
-      "192": 11,
-      "193": 13,
-      "194": 5,
-      "195": 3,
-      "196": 2,
-      "197": 1,
-      "198": 2,
-      "199": 15,
-      "200": 11,
-      "201": 4,
-      "202": 4,
-      "203": 10,
-      "204": 16
-    }
   }
 }
